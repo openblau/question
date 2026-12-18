@@ -11,6 +11,7 @@ let package = Package(
         .executableTarget(
             name: "Question",
             dependencies: [.product(name: "Textual", package: "textual")],
-            path: "Sources/Question")
+            path: "Sources/Question"),
+        .testTarget(name: "QuestionTests", dependencies: ["Question"])
     ]
 )

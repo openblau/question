@@ -10,6 +10,17 @@ final class ChatSession {
     struct Turn: Identifiable {
         let id = UUID()
         let question: String
+        let pictures: [PastedPicture]
+
+        var content: [[String: Any]] {
+            var blocks: [[String: Any]] = pictures.map {
+                ["type": "image", "source": ["type": "base64", "media_type": $0.mediaType,
+                                              "data": $0.data.base64EncodedString()]]
+            }
+            if !question.isEmpty { blocks.append(["type": "text", "text": question]) }
+            return blocks
+        }
+
         var answer = ""
         var status: String? = "Thinking…"
         var sources: [Source] = []
@@ -17,10 +28,13 @@ final class ChatSession {
         var done = false
     }
 
+    var draftPictures: [PastedPicture] = []
     private(set) var turns: [Turn] = []
     private(set) var isBusy = false
     private(set) var apiKey: String?
     private(set) var backend: Backend
+    /// Identifies the conversation, including an empty one with an unsent draft.
+    private(set) var generation = 0
     var focusTick = 0
 
     /// Where answers come from: the user's Claude subscription (via Claude Code) or an API key.
@@ -35,7 +49,6 @@ final class ChatSession {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var system = ChatSession.makeSystemPrompt()
     @ObservationIgnored private var claudeCode: ClaudeCodeClient?
-    @ObservationIgnored private var generation = 0
 
     init() {
         let environmentKey = ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"].flatMap { $0.isEmpty ? nil : $0 }
@@ -84,6 +97,7 @@ final class ChatSession {
         task = nil
         claudeCode?.terminate()
         claudeCode = nil
+        draftPictures = []
         turns = []
         history = []
         isBusy = false
@@ -94,9 +108,11 @@ final class ChatSession {
 
     func ask(_ question: String) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !question.isEmpty, !isBusy, !needsKey else { return }
+        guard !question.isEmpty || !draftPictures.isEmpty, !isBusy, !needsKey else { return }
 
-        turns.append(Turn(question: question))
+        let turn = Turn(question: question, pictures: draftPictures)
+        turns.append(turn)
+        draftPictures = []
         let turnIndex = turns.count - 1
         let generation = generation
         isBusy = true
@@ -106,8 +122,8 @@ final class ChatSession {
             var failure: String?
             do {
                 let stop = switch backend {
-                case .subscription: try await askClaudeCode(question, turnIndex: turnIndex)
-                case .apiKey: try await askAPI(question, turnIndex: turnIndex)
+                case .subscription: try await askClaudeCode(turn, turnIndex: turnIndex)
+                case .apiKey: try await askAPI(turn, turnIndex: turnIndex)
                 }
                 if stop == "refusal" {
                     failure = "Claude declined to answer this one."
@@ -125,19 +141,19 @@ final class ChatSession {
     }
 
     /// Subscription: the Claude Code process keeps the conversation, so only the new question is sent.
-    private func askClaudeCode(_ question: String, turnIndex: Int) async throws -> String? {
+    private func askClaudeCode(_ turn: Turn, turnIndex: Int) async throws -> String? {
         let client = claudeCode ?? ClaudeCodeClient(system: system)
         claudeCode = client
-        return try await client.send(question) { [weak self] event in
+        return try await client.send(turn.content) { [weak self] event in
             self?.apply(event, to: turnIndex)
         }
     }
 
     /// API key: the full history is replayed on every request.
-    private func askAPI(_ question: String, turnIndex: Int) async throws -> String? {
+    private func askAPI(_ turn: Turn, turnIndex: Int) async throws -> String? {
         guard let apiKey else { return nil }
         let checkpoint = history.count
-        history.append(["role": "user", "content": question])
+        history.append(["role": "user", "content": turn.content])
         let client = ClaudeClient(apiKey: apiKey, system: system)
         do {
             var stop: String?

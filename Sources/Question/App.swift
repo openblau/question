@@ -73,7 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         edit.addItem(.separator())
         edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Paste", action: #selector(pasteIntoEditor(_:)), keyEquivalent: "v").target = self
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
 
         let main = NSMenu()
@@ -81,6 +81,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.submenu = edit
         main.addItem(item)
         NSApp.mainMenu = main
+    }
+
+    @objc private func pasteIntoEditor(_ sender: Any?) {
+        if NSApp.keyWindow is QueryPanel, !panel.session.needsKey {
+            let pictures = PastedPicture.read(from: .general)
+            if !pictures.isEmpty {
+                panel.session.draftPictures.append(contentsOf: pictures)
+                panel.session.focusTick += 1
+                return
+            }
+        }
+        NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: sender)
     }
 
     // MARK: Login item
