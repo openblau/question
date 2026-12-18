@@ -28,8 +28,11 @@ Pick one under **Answer With** in the menu-bar icon's menu:
 | --- | --- |
 | ⌥Space | Open / hide the box |
 | Return | Ask (follow-ups keep the conversation) |
+| ⌥Return | Start a new line |
 | Esc | End the session and erase it from memory |
 | ⌘N | New chat |
+
+The panel grows to fit short answers. Scroll up to read while an answer streams. Scroll back to the bottom or click **Latest** to follow it again. Expand **Sources** below an answer to see its links.
 
 The menu-bar icon also has **Open at Login** (on by default after first launch), **Forget API Key**, and **Quit**. Switching between subscription and API key starts a new chat.
 

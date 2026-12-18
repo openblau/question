@@ -11,7 +11,7 @@ final class QueryPanel: NSPanel {
 final class PanelController: NSObject, NSWindowDelegate {
     static let width: CGFloat = 720
     static let compactHeight: CGFloat = 64
-    static let expandedHeight: CGFloat = 560
+    static let maxHeight: CGFloat = 560
     static let maxInputLines = 8
 
     private static let positionKey = "panelTopLeft"
@@ -20,8 +20,6 @@ final class PanelController: NSObject, NSWindowDelegate {
     private let panel: QueryPanel
     /// True while we move the panel ourselves, so only the user's drags are remembered.
     private var positioning = false
-    /// Height of the input bar, which grows with multi-line text.
-    private var inputHeight = PanelController.compactHeight
     /// Where the user last dragged the panel's top-left corner.
     private var savedTopLeft = UserDefaults.standard.string(forKey: PanelController.positionKey).map(NSPointFromString)
 
@@ -45,12 +43,9 @@ final class PanelController: NSObject, NSWindowDelegate {
 
         let root = ChatView(
             session: session,
+            onHide: { [weak self] in self?.hide() },
             onEndSession: { [weak self] in self?.endSession() },
-            onExpandedChange: { [weak self] _ in self?.resize(animate: true) },
-            onInputHeightChange: { [weak self] height in
-                self?.inputHeight = max(height, Self.compactHeight)
-                self?.resize(animate: false)
-            })
+            onHeightChange: { [weak self] height in self?.resize(to: height) })
         let host = NSHostingView(rootView: root)
         host.sizingOptions = []
         panel.contentView = host
@@ -61,7 +56,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     }
 
     func show() {
-        let height = targetHeight
+        let height = panel.frame.height
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         var topLeft: NSPoint?
         // Reopen where the user left it, as long as the input bar is still on a screen.
@@ -74,7 +69,7 @@ final class PanelController: NSObject, NSWindowDelegate {
             topLeft = NSPoint(x: visible.midX - Self.width / 2, y: visible.maxY - visible.height * 0.18)
         }
         if let topLeft {
-            move(to: NSRect(x: topLeft.x, y: topLeft.y - height, width: Self.width, height: height), animate: false)
+            move(to: NSRect(x: topLeft.x, y: topLeft.y - height, width: Self.width, height: height))
         }
         panel.makeKeyAndOrderFront(nil)
         session.focusTick += 1
@@ -88,26 +83,21 @@ final class PanelController: NSObject, NSWindowDelegate {
     func endSession() {
         session.end()
         hide()
-        resize(animate: true)
+        resize(to: Self.compactHeight)
     }
 
-    /// Just the input bar before the first question, the full panel after.
-    private var targetHeight: CGFloat {
-        session.turns.isEmpty ? inputHeight : max(Self.expandedHeight, inputHeight + 240)
-    }
-
-    private func resize(animate: Bool) {
-        let height = targetHeight
+    /// Follow the measured content without animating the scroll viewport through intermediate sizes.
+    private func resize(to height: CGFloat) {
         var frame = panel.frame
         guard frame.height != height else { return }
         frame.origin.y = frame.maxY - height   // grow downward, keep the input bar in place
         frame.size.height = height
-        move(to: frame, animate: animate && panel.isVisible)
+        move(to: frame)
     }
 
-    private func move(to frame: NSRect, animate: Bool) {
+    private func move(to frame: NSRect) {
         positioning = true
-        panel.setFrame(frame, display: true, animate: animate)
+        panel.setFrame(frame, display: true)
         positioning = false
     }
 

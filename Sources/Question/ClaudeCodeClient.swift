@@ -38,6 +38,8 @@ final class ClaudeCodeClient {
     private let system: String
     private var process: Process?
     private var stdin: FileHandle?
+    // Image messages can fill the pipe while the CLI starts. Keep writes ordered off the UI thread.
+    private let writer = DispatchQueue(label: "Question.ClaudeCodeInput")
     private var reader: Task<Void, Never>?
 
     // State for the turn in flight.
@@ -51,7 +53,7 @@ final class ClaudeCodeClient {
     }
 
     /// Sends one user message and streams the reply. Returns the stop reason.
-    func send(_ question: String, onEvent: @escaping (StreamEvent) -> Void) async throws -> String? {
+    func send(_ content: [[String: Any]], onEvent: @escaping (StreamEvent) -> Void) async throws -> String? {
         try launchIfNeeded()
         self.onEvent = onEvent
         interrupted = false
@@ -61,7 +63,7 @@ final class ClaudeCodeClient {
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 self.continuation = continuation
-                self.write(["type": "user", "message": ["role": "user", "content": question]])
+                self.write(["type": "user", "message": ["role": "user", "content": content]])
             }
         } onCancel: {
             Task { @MainActor in self.interrupt() }
@@ -132,8 +134,14 @@ final class ClaudeCodeClient {
     private func write(_ object: [String: Any]) {
         guard let stdin, var data = try? JSONSerialization.data(withJSONObject: object) else { return }
         data.append(0x0A)
-        do { try stdin.write(contentsOf: data) } catch {
-            finish(.failure(APIError(message: "Couldn't reach Claude Code.")))
+        let message = data
+        writer.async { [weak self] in
+            do { try stdin.write(contentsOf: message) } catch {
+                Task { @MainActor in
+                    guard let self, self.stdin === stdin else { return }
+                    self.finish(.failure(APIError(message: "Couldn't reach Claude Code.")))
+                }
+            }
         }
     }
 

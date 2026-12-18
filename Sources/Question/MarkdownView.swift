@@ -12,7 +12,7 @@ struct MarkdownView: View {
     let text: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             ForEach(Array(Self.segments(of: text).enumerated()), id: \.offset) { _, segment in
                 switch segment {
                 case .prose(let markdown): ProseView(markdown: markdown)
@@ -80,12 +80,21 @@ private struct ProseView: View {
         // Environment values set closest to the view win, so the overrides come before the base style.
         StructuredText(markdown: markdown)
             .textual.inlineStyle(.answer)
+            .textual.paragraphStyle(AnswerParagraphStyle())
             .textual.headingStyle(AnswerHeadingStyle())
             .textual.codeBlockStyle(NestedCodeBlockStyle())
             .textual.tableStyle(AnswerTableStyle())
             .textual.structuredTextStyle(.gitHub)
             .textual.overflowMode(.wrap)   // scrolling regions would be dead to the mouse, see MarkdownView
             .textual.textSelection(.enabled)
+    }
+}
+
+private struct AnswerParagraphStyle: StructuredText.ParagraphStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .textual.lineSpacing(.fontScaled(0.25))
+            .textual.blockSpacing(.init(top: 0, bottom: 10))
     }
 }
 
@@ -107,7 +116,7 @@ private struct CodeBlockView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(language ?? "code")
-                    .font(.caption.monospaced())
+                    .font(.callout.monospaced())
                     .foregroundStyle(.secondary)
                 Spacer()
                 CopyButton {
@@ -116,8 +125,8 @@ private struct CodeBlockView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(.primary.opacity(0.05))
+            .padding(.vertical, 7)
+            .background(.primary.opacity(0.035))
 
             ScrollView(.horizontal) {
                 // Textual does the highlighting; the whole view scrolls, so its selection overlay scrolls with it.
@@ -126,12 +135,14 @@ private struct CodeBlockView: View {
                     .textual.overflowMode(.wrap)
                     .textual.textSelection(.enabled)
                     .fixedSize()
+                    .frame(minHeight: 16)
                     .padding(12)
             }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         }
-        .background(.primary.opacity(0.06))
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.primary.opacity(0.08)))
+        .background(.primary.opacity(0.045))
+        .clipShape(.rect(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.primary.opacity(0.08)))
     }
 
     /// The code wrapped in a fence longer than any backtick run inside it.
@@ -186,12 +197,12 @@ private struct AnswerHeadingStyle: StructuredText.HeadingStyle {
 
 /// GitHub's table layout, with translucent fills that sit well on the panel's vibrancy.
 private struct AnswerTableStyle: StructuredText.TableStyle {
-    private static let border = Color.primary.opacity(0.15)
+    private static let border = Color.primary.opacity(0.12)
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .textual.tableCellSpacing(horizontal: 1, vertical: 1)
-            .textual.blockSpacing(.init(top: 0, bottom: 16))
+            .textual.blockSpacing(.init(top: 0, bottom: 10))
             .textual.tableBackground { layout in
                 Canvas { context, _ in
                     // Tint the header row.
@@ -208,7 +219,8 @@ private struct AnswerTableStyle: StructuredText.TableStyle {
                 }
             }
             .padding(1)
-            .border(Self.border, width: 1)
+            .clipShape(.rect(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Self.border))
     }
 }
 
@@ -226,9 +238,9 @@ private struct CopyButton: View {
             }
         } label: {
             Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
-                .font(.caption)
+                .font(.callout)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.borderless)
         .foregroundStyle(.secondary)
     }
 }
